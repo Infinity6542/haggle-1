@@ -1,5 +1,6 @@
 import pandas as pd
 import numpy as np
+from pandas.core.common import random_state
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error
@@ -57,36 +58,19 @@ class RandomForest(Model):
         return mean_squared_error(self.val_y, self._predict())
 
 print("===============================================")
-trees_search = GridSearchCV(
-        
-        )
-trees_best_leafcount = 2
-trees_best_mae = 0
-trees_best_mse = 0
+# 7 best
 for i in max_leaf_nodes_range:
     model = Trees(training, i)
     model.train()
     mae = model.get_mae()
     mse = model.get_mse()
-    if i == max_leaf_nodes_range[0]:
-        trees_best_mae = mae
-        trees_best_mse = mse
-    elif mae < trees_best_mae or mse < trees_best_mse:
-        trees_best_mae = mae
-        trees_best_mse = mse
     print(f"For {i} max leaf nodes, the MAE is {mae:.2f} and the MSE is {mse:.2f}")
 
 print("===============================================")
+# 36 best
 for i in max_leaf_nodes_range:
     model = RandomForest(training, i)
     model.train()
     mae = model.get_mae()
     mse = model.get_mse()
     print(f"For {i} max leaf nodes, the MAE is {mae:.2f} and the MSE is {mse:.2f}")
-
-# tree = DecisionTreeRegressor(random_state=1)
-# tree.fit(train_X, train_y)
-#
-# predicted = tree.predict(val_X)
-# print(mean_absolute_error(val_y, predicted))
-# print(mean_squared_error(val_y, predicted))

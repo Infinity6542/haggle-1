@@ -1,128 +1,137 @@
+import os, time
 import numpy as np
 import pandas as pd
-import lightgbm as lgb
-from catboost import CatBoostRegressor
+import torch
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
-seed = 1
-train = pd.read_csv("./train.csv")
-# determined by the docs
+# ============ switches ============
+SMOKE         = True    # True: first fold only (timing + sanity). False: full 5-fold OOF
+SEED          = 1
+N_ESTIMATORS  = 8       # TabPFN ensemble size; lower = faster, higher = slightly better
+PRED_CHUNK    = 512     # predict in chunks to limit GPU memory
+REQUIRE_GPU   = True    # stop instead of silently falling back to CPU
+CACHE_DIR     = "oof_cache"
+os.makedirs(CACHE_DIR, exist_ok=True)
+
+# ============ GPU check ============
+print("torch:", torch.__version__, "| cuda available:", torch.cuda.is_available())
+if torch.cuda.is_available():
+    print("device:", torch.cuda.get_device_name(0))
+    DEVICE = "cuda"
+elif REQUIRE_GPU:
+    raise SystemExit("No GPU visible to torch. Install a CUDA (or ROCm) build of torch, "
+                     "or set REQUIRE_GPU = False to run on CPU.")
+else:
+    DEVICE = "cpu"
+    os.environ.setdefault("TABPFN_ALLOW_CPU_LARGE_DATASET", "1")
+
 LOG_CAP = np.log1p(140.7)
+train = pd.read_csv("./train.csv")
 
 def rmsle(answer, prediction):
     return np.sqrt(np.mean((np.clip(prediction, 0, LOG_CAP) - answer) ** 2))
 
+# ============ preprocessing (same as before) ============
+ordinal_maps = {
+    "author_prior_projects":    {"0": 0, "1-2": 1, "3-5": 2, "6+": 3},
+    "author_account_age_years": {"<1": 0, "1-2": 1, "3-5": 2, "6+": 3},
+}
+bool_map = {True: 1., False: 0., "True": 1., "False": 0.,
+            "true": 1., "false": 0., 1: 1., 0: 0.}
+
 def prep(df):
     df = df.copy()
-    for c, m in ordinal_maps.items():
-        df[c] = df[c].astype(str).str.strip().map(m)
-    for c in df.columns:
-        vals = set(df[c].dropna().unique())
+    for col, mapping in ordinal_maps.items():
+        df[col] = df[col].astype(str).str.strip().map(mapping)
+    for col in df.columns:
+        vals = set(df[col].dropna().unique())
         if vals and vals <= set(bool_map):
-            df[c] = df[c].map(bool_map)
+            df[col] = df[col].map(bool_map)
     return df
-
-def score(name, oof, hold):
-    print(f"{name:9s} CV RMSLE={rmsle(yd, oof):.4f} HOLDOUT RMSLE={rmsle(yh, hold):.4f}")
 
 def add_features(df):
     df = df.copy()
+    n_missing = df.isna().sum(axis=1)
     def ratio(a, b):
         return df[a] / df[b].replace(0, np.nan)
     df["commits_per_active_day"] = ratio("num_commits", "active_commit_days")
-    df["lines_per_active_day"] = ratio("lines_added_total", "active_commit_days")
-    df["loc_per_active_day"] = ratio("lines_of_code", "active_commit_days")
-    df["active_day_fraction"] = ratio("active_commit_days", "project_span_days")
-    df["lines_per_commit"] = ratio("lines_added_total", "num_commits")
-    df["loc_per_file"] = ratio("lines_of_code", "num_source_files")
-    df["desc_words_per_loc"] = ratio("description_word_count", "lines_of_code")
-    df["readme_words_per_loc"] = ratio("readme_word_count", "lines_of_code")
-    df["n_missing"] = df.isna().sum(axis=1)
+    df["lines_per_active_day"]   = ratio("lines_added_total", "active_commit_days")
+    df["loc_per_active_day"]     = ratio("lines_of_code", "active_commit_days")
+    df["active_day_fraction"]    = ratio("active_commit_days", "project_span_days")
+    df["lines_per_commit"]       = ratio("lines_added_total", "num_commits")
+    df["loc_per_file"]           = ratio("lines_of_code", "num_source_files")
+    df["desc_words_per_loc"]     = ratio("description_word_count", "lines_of_code")
+    df["readme_words_per_loc"]   = ratio("readme_word_count", "lines_of_code")
+    df["n_missing"]              = n_missing
     return df
 
+# ============ data and folds (identical split to the other script) ============
 strat = train["hours_bucket"]
 y = np.log1p(train["hours_spent"])
-X = train.drop(columns=["project_id", "hours_spent", "log_hours", "hours_bucket"])
+X = add_features(prep(train.drop(columns=["project_id", "hours_spent", "log_hours", "hours_bucket"])))
 
-ordinal_maps = {
-        "author_prior_projects": {"0": 0, "1-2": 1, "3-5": 2, "6+": 3},
-        "author_account_age_years": {"<1": 0, "1-2": 1, "3-5": 2, "6+": 3}
-}
-bool_map = {True: 1., False: 0., "True": 1., "False": 0., "true": 1., "false": 0., 1: 1., 0: 0.}
+dev, hold = train_test_split(np.arange(len(train)), random_state=SEED,
+                             test_size=0.15, stratify=strat)
+yd, strat_dev = y.iloc[dev], strat.iloc[dev]
 
-X = add_features(prep(X))
-cat_cols = [c for c in X.columns if not pd.api.types.is_numeric_dtype(X[c])]
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+folds = list(skf.split(np.zeros(len(dev)), strat_dev))
+if SMOKE:
+    folds = folds[:1]
 
-X_lgb = X.copy()
-for c in cat_cols:
-    X_lgb[c] = X_lgb[c].astype("category")
+# ============ TabPFN input: everything numeric, NaN kept as NaN ============
+cats = [c for c in X.columns if not pd.api.types.is_numeric_dtype(X[c])]
+print("categorical:", cats)
+X_tab = X.copy()
+for c in cats:
+    codes = X_tab[c].astype("category").cat.codes.astype(float)
+    X_tab[c] = codes.where(codes >= 0, np.nan)
+cat_idx = [X_tab.columns.get_loc(c) for c in cats]
+Xd = X_tab.iloc[dev].to_numpy(dtype=float)
+yd_np = yd.to_numpy()
 
-X_cb = X.copy()
-for c in cat_cols:
-    X_cb[c] = X_cb[c].fillna("missing").astype(str)
+# ============ TabPFN OOF ============
+from tabpfn import TabPFNRegressor
 
-dev, hold = train_test_split(np.arange(len(train)), random_state=seed, test_size=0.15, stratify=strat)
+def predict_chunked(model, Xv):
+    parts = [np.asarray(model.predict(Xv[i:i + PRED_CHUNK]))
+             for i in range(0, len(Xv), PRED_CHUNK)]
+    return np.concatenate(parts)
 
-skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
-oof_lgb = np.zeros(len(dev))
-oof_cb = np.zeros(len(dev))
-hold_lgb = np.zeros(len(hold))
-hold_cb = np.zeros(len(hold))
+oof = np.full(len(dev), np.nan)
+for i, (tr, va) in enumerate(folds):
+    t0 = time.time()
+    model = TabPFNRegressor(
+        device=DEVICE,
+        n_estimators=N_ESTIMATORS,
+        categorical_features_indices=cat_idx,
+        random_state=SEED,
+    )
+    model.fit(Xd[tr], yd_np[tr])
+    oof[va] = predict_chunked(model, Xd[va])
+    fold_rmsle = rmsle(yd_np[va], oof[va])
+    print(f"fold {i + 1}/{len(folds)}: RMSLE={fold_rmsle:.4f}  ({time.time() - t0:.0f}s)")
+    del model
+    if DEVICE == "cuda":
+        torch.cuda.empty_cache()
 
-lgb_params = dict(
-    objective="regression", learning_rate=0.02, n_estimators=5000,
-    num_leaves=15, min_child_samples=20,
-    subsample=0.8, subsample_freq=1, colsample_bytree=0.5,
-    reg_lambda=5.0, verbose=-1)
+# ============ save and report ============
+path = f"{CACHE_DIR}/tabpfn_seed{SEED}_{'smoke' if SMOKE else 'full'}.npy"
+np.save(path, oof)
+print("saved:", path)
 
-Xd_lgb, Xh_lgb = X_lgb.iloc[dev], X_lgb.iloc[hold]
-Xd_cb,  Xh_cb  = X_cb.iloc[dev],  X_cb.iloc[hold]
-yd, yh = y.iloc[dev], y.iloc[hold]
+mask = ~np.isnan(oof)
+print(f"\nscored rows: {mask.sum()}")
+print(f"TabPFN RMSLE: {rmsle(yd_np[mask], oof[mask]):.4f}")
+print(f"baseline (const): {np.sqrt(np.mean((yd_np[mask] - yd_np[mask].mean()) ** 2)):.4f}")
 
-for fold, (tr, va) in enumerate(skf.split(Xd_lgb, strat.iloc[dev])):
-    m = lgb.LGBMRegressor(**lgb_params, random_state=fold)
-    m.fit(Xd_lgb.iloc[tr], yd.iloc[tr],
-          eval_X=Xd_lgb.iloc[va], eval_y=yd.iloc[va],
-          callbacks=[lgb.early_stopping(200, verbose=False)])
-    oof_lgb[va] = m.predict(Xd_lgb.iloc[va])
-    hold_lgb += m.predict(Xh_lgb) / skf.n_splits
-
-    c = CatBoostRegressor(
-        iterations=5000, learning_rate=0.03, depth=6, l2_leaf_reg=5,
-        loss_function="RMSE", cat_features=cat_cols,
-        early_stopping_rounds=200, random_seed=fold, verbose=0)
-    c.fit(Xd_cb.iloc[tr], yd.iloc[tr], eval_set=(Xd_cb.iloc[va], yd.iloc[va]))
-    oof_cb[va] = c.predict(Xd_cb.iloc[va])
-    hold_cb += c.predict(Xh_cb) / skf.n_splits
-    fold_pred = (oof_lgb[va] + oof_cb[va]) / 2
-    print(f"Fold {fold + 1}: blend RMSLE = {rmsle(yd.iloc[va], fold_pred):.4f}")
-    if fold == 4:
-# ---------- LightGBM ----------
-        lgb_importance = pd.Series(
-            m.booster_.feature_importance(importance_type="gain"),
-            index=Xd_lgb.columns,
-        )
-
-# Express each feature's gain as a percentage of the total
-        lgb_importance = (
-            100 * lgb_importance / lgb_importance.sum()
-        ).sort_values(ascending=False)
-
-        print("\nLightGBM: share of total gain (%)")
-        print(lgb_importance.head(15).round(2).to_string())
-
-
-# ---------- CatBoost ----------
-        cb_importance = pd.Series(
-            np.asarray(c.get_feature_importance(), dtype=float),
-            index=Xd_cb.columns,
-        ).sort_values(ascending=False)
-
-        print("\nCatBoost: feature importance")
-        print(cb_importance.head(15).round(2).to_string())
-
-print("\n\n\n\n")
-score("LightGBM", oof_lgb, hold_lgb)
-score("CatBoost", oof_cb,  hold_cb)
-score("Blend", (oof_lgb + oof_cb) / 2, (hold_lgb + hold_cb) / 2)
-print("Baseline (constant) RMSLE:", yh.sub(yd.mean()).pow(2).mean()**0.5)
+# compare with cached LightGBM / CatBoost OOFs if they exist (same folds, same rows)
+suffix = "smoke" if SMOKE else "full"
+for name in ["lgb", "cb"]:
+    p = f"{CACHE_DIR}/{name}_seed{SEED}_{suffix}.npy"
+    if os.path.exists(p):
+        other = np.load(p)
+        m2 = mask & ~np.isnan(other)
+        print(f"{name:4s} RMSLE: {rmsle(yd_np[m2], other[m2]):.4f}   "
+              f"corr with tabpfn: {np.corrcoef(oof[m2], other[m2])[0, 1]:.3f}   "
+              f"blend 50/50: {rmsle(yd_np[m2], (oof[m2] + other[m2]) / 2):.4f}")

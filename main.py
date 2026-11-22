@@ -11,15 +11,6 @@ def rmsle(answer, prediction):
     # max is 140.7 per the docs
     return np.sqrt(np.mean((np.clip(answer, 0, 140.7) - prediction) ** 2))
 
-y = np.log1p(train["hours_spent"])
-X = train.drop(columns=["project_id", "hours_spent", "log_hours", "hours_bucket"])
-
-ordinal_maps = {
-        "author_prior_projects": {"0": 0, "1-2": 1, "3-5": 2, "6+": 3},
-        "author_account_age_years": {"<1": 0, "1-2": 1, "3-5": 2, "6+": 3}
-}
-bool_map = {True: 1., False: 0., "True": 1., "False": 0., "true": 1., "false": 0., 1: 1., 0: 0.}
-
 def prep(df):
     df = df.copy()
     for c, m in ordinal_maps.items():
@@ -29,6 +20,18 @@ def prep(df):
         if vals and vals <= set(bool_map):
             df[c] = df[c].map(bool_map)
     return df
+
+def score(name, oof, hold):
+    print(f"{name:9s} CV RMSLE={rmsle(yd, oof):.4f} HOLDOUT RMSLE={rmsle(yh, hold):.4f}")
+
+y = np.log1p(train["hours_spent"])
+X = train.drop(columns=["project_id", "hours_spent", "log_hours", "hours_bucket"])
+
+ordinal_maps = {
+        "author_prior_projects": {"0": 0, "1-2": 1, "3-5": 2, "6+": 3},
+        "author_account_age_years": {"<1": 0, "1-2": 1, "3-5": 2, "6+": 3}
+}
+bool_map = {True: 1., False: 0., "True": 1., "False": 0., "true": 1., "false": 0., 1: 1., 0: 0.}
 
 X = prep(X)
 cat_cols = [c for c in X.columns if not pd.api.types.is_numeric_dtype(X[c])]
@@ -74,12 +77,11 @@ for fold, (tr, va) in enumerate(kf.split(Xd_lgb)):
     c.fit(Xd_cb.iloc[tr], yd.iloc[tr], eval_set=(Xd_cb.iloc[va], yd.iloc[va]))
     oof_cb[va] = c.predict(Xd_cb.iloc[va])
     hold_cb += c.predict(Xh_cb) / kf.n_splits
+    print(f"Fold no. {fold + 1}:")
+    score("Blend", oof_lgb + oof_cb / 2, (hold_lgb + hold_cb) / 2)
 
-def score(name, oof, hold):
-    print(f"{name:9s} CV RMSLE={rmsle(yd, oof):.4f}   "
-          f"HOLDOUT RMSLE={rmsle(yh, hold):.4f}")
-
+print("\n\n\n\n")
 score("LightGBM", oof_lgb, hold_lgb)
 score("CatBoost", oof_cb,  hold_cb)
-score("Blend", (oof_lgb + oof_cb)/2, (hold_lgb + hold_cb)/2)
+score("Blend", (oof_lgb + oof_cb) / 2, (hold_lgb + hold_cb) / 2)
 print("Baseline (constant) RMSLE:", yh.sub(yd.mean()).pow(2).mean()**0.5)

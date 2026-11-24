@@ -8,7 +8,7 @@ from sklearn.ensemble import ExtraTreesRegressor
 from scipy.optimize import minimize
 
 def rmsle(answer, prediction):
-    real_pred = np.clip(np.expm1(prediction), 0, None)
+    real_pred = np.expm1(prediction)
     return root_mean_squared_log_error(answer, real_pred)
 
 train = pd.read_csv("./train.csv")
@@ -124,7 +124,7 @@ def fit_lgb(X_train, y_train, X_test, y_test, seed=1):
     )
     model.fit(
         X_train, y_train,
-        eval_set=[(X_test, y_test)],
+        eval_X=X_test, eval_y=y_test,
         eval_metric="rmse",
         callbacks=[early_stopping(300, verbose=False)],
     )
@@ -160,13 +160,13 @@ skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=1)
 strat = train["hours_bucket"].iloc[idx_tr].reset_index(drop=True)
 oof = np.zeros((len(X_train), 3))
 
-for fold, (tr, va) in enumerate(skf.split(X_train, strat)):
-    X_tr, X_va = X_train.iloc[tr], X_train.iloc[va]
-    y_tr, y_va = y_train.iloc[tr], y_train.iloc[va]
+for fold, (train, test) in enumerate(skf.split(X_train, strat)):
+    X_training, X_testing = X_train.iloc[train], X_train.iloc[test]
+    y_training, y_testing = y_train.iloc[train], y_train.iloc[test]
 
-    oof[va, 0] = fit_cb(X_tr, y_tr, X_va, y_va, cat_cols, seed=10 + fold)
-    oof[va, 1] = fit_lgb(X_tr, y_tr, X_va, y_va, seed=20 + fold)
-    oof[va, 2] = fit_et(X_tr, y_tr, X_va, seed=30 + fold)
+    oof[test, 0] = fit_cb(X_training, y_training, X_testing, y_testing, cat_cols)
+    oof[test, 1] = fit_lgb(X_training, y_training, X_testing, y_testing)
+    oof[test, 2] = fit_et(X_training, y_training, X_testing)
 
 y_oof = y_train.to_numpy()
 

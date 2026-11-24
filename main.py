@@ -1,6 +1,5 @@
 import pandas as pd
 import numpy as np
-from pandas.core.common import random_state
 from sklearn.metrics import root_mean_squared_log_error
 from sklearn.model_selection import train_test_split
 

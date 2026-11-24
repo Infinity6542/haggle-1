@@ -24,6 +24,30 @@ for col, mapping in {
     if col in train:
         train[col] = train[col].astype(str).str.strip().map(mapping)
 
+flags = [
+    "has_ci_config", "has_dockerfile", "has_backend", "has_database",
+    "has_tests", "has_license", "has_docs_folder", "url_is_live",
+    "has_custom_domain", "is_clone_or_tutorial", "mentions_ai_api",
+    "is_multiplayer", "has_custom_art", "uses_game_engine",
+    "readme_has_install_instructions", "is_forked_from_template",
+    "is_mobile_responsive",
+]
+
+logs = [
+    "num_commits", "active_commit_days", "project_span_days",
+    "lines_added_total", "lines_deleted_total", "median_lines_per_commit",
+    "max_lines_in_one_commit", "num_commit_authors", "num_branches",
+    "num_merge_commits", "lines_of_code", "num_source_files",
+    "num_directories", "num_languages", "num_dependencies",
+    "avg_file_length", "num_image_files", "num_audio_files",
+    "num_3d_model_files", "num_font_files", "asset_size_mb",
+    "readme_word_count", "readme_num_headings", "readme_num_images",
+    "readme_num_code_blocks", "page_weight_kb", "num_js_files_loaded",
+    "num_internal_pages", "description_word_count", "stars", "forks",
+    "num_issues", "num_pull_requests", "num_releases", "max_dir_depth",
+    "num_test_files", "load_time_ms",
+]
+
 
 def edit_features(df):
     df = df.copy()
@@ -53,27 +77,28 @@ cat_cols = [col for col in X.columns if str(X[col].dtype) == "category"]
 
 idx_tr, idx_va = train_test_split(np.arange(len(train)), test_size=0.2, random_state=1, stratify=train["hours_bucket"])
 
-flags = [
-    "has_ci_config", "has_dockerfile", "has_backend", "has_database",
-    "has_tests", "has_license", "has_docs_folder", "url_is_live",
-    "has_custom_domain", "is_clone_or_tutorial", "mentions_ai_api",
-    "is_multiplayer", "has_custom_art", "uses_game_engine",
-    "readme_has_install_instructions", "is_forked_from_template",
-    "is_mobile_responsive",
-]
+def fit_cb(X_train, y_train, X_test, y_test, cat_features, seed=1):
+    model = CatBoostRegressor(
+        iterations=4000,
+        learning_rate=0.03,
+        depth=8,
+        l2_leaf_reg=10,
+        loss_function="RMSE",
+        eval_metric="RMSE",
+        random_seed=seed,
+        od_type="Iter",
+        od_wait=300,
+        verbose=False,
+        thread_count=-1,
+    )
+    model.fit(
+        X_train, y_train,
+        cat_features=cat_features,
+        eval_set=(X_test, y_test),
+        use_best_model=True,
+    )
+    return model.predict(X_test)
 
-logs = [
-    "num_commits", "active_commit_days", "project_span_days",
-    "lines_added_total", "lines_deleted_total", "median_lines_per_commit",
-    "max_lines_in_one_commit", "num_commit_authors", "num_branches",
-    "num_merge_commits", "lines_of_code", "num_source_files",
-    "num_directories", "num_languages", "num_dependencies",
-    "avg_file_length", "num_image_files", "num_audio_files",
-    "num_3d_model_files", "num_font_files", "asset_size_mb",
-    "readme_word_count", "readme_num_headings", "readme_num_images",
-    "readme_num_code_blocks", "page_weight_kb", "num_js_files_loaded",
-    "num_internal_pages", "description_word_count", "stars", "forks",
-    "num_issues", "num_pull_requests", "num_releases", "max_dir_depth",
-    "num_test_files", "load_time_ms",
-]
+X_train, X_test = X.iloc[idx_tr], X.iloc[idx_va]
+y_train, y_test = y.iloc[idx_tr], y.iloc[idx_va]
 

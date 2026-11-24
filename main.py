@@ -20,7 +20,7 @@ for col in train.columns:
 for col, mapping in {
         "author_prior_projects": {"0": 0, "1-2": 1, "3-5": 2, "6+": 3},
         "author_account_age_years": {"<1": 0, "1-2": 1, "3-5": 2, "6+": 3},
-        }:
+        }.items():
     if col in train:
         train[col] = train[col].astype(str).str.strip().map(mapping)
 

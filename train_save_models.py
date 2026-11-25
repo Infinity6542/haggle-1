@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+# AI-generated out of laziness
 """
 Train the final CatBoost / LightGBM / XGBoost models on train.csv and save
 them under models/. Run this once, on the machine that prepares the repo.

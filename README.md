@@ -6,3 +6,5 @@ Run `main.py` to see the blend performance on `train.csv` (data provided by Hagg
 Run `tain_save_models.py` to train the models on the entire dataset and save it to `./models`.
 
 Run `predict.py` to use the saved models to predict the `hours_spent` on a `test.csv`.
+## Disclaimers
+Parts of this repo (namely `predict.py` and files associated with it) are AI generated out of pure laziness.

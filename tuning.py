@@ -126,9 +126,9 @@ def objective(trial):
         learning_rate=trial.suggest_float("learning_rate", 0.01, 0.08, log=True),
         num_leaves=trial.suggest_int("num_leaves", 30, 100),
         min_child_samples=trial.suggest_int("min_child_samples", 10, 100),
-        subsample=trial.suggest_float("subsample", 0.5, 1.5),
-        subsample_freq=trial.suggest_float("subsample_freq", 0, 1),
-        colsample_bytree=trial.suggest_float("colsample_bytree", 0.0, 1.0),
+        subsample=trial.suggest_float("subsample", 0.5, 1.0),
+        subsample_freq=trial.suggest_int("subsample_freq", 0, 1),
+        colsample_bytree=trial.suggest_float("colsample_bytree", 0.01, 1.0),
         reg_lambda=trial.suggest_float("reg_lambda", 1.0, 10.0),
         reg_alpha=trial.suggest_float("reg_alpha", 0.0, 1.0),
     )

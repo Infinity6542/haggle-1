@@ -140,7 +140,7 @@ def objective(trial):
             eval_metric="rmse",
             random_state=1,
             n_jobs=-1,
-            device="gpu",
+            device="cuda",
             **params
         )
         model.fit(

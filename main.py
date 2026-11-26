@@ -4,7 +4,7 @@ from sklearn.metrics import root_mean_squared_log_error
 from sklearn.model_selection import train_test_split, StratifiedKFold
 from catboost import CatBoostRegressor
 from lightgbm import LGBMRegressor, early_stopping
-from sklearn.ensemble import ExtraTreesRegressor
+import xgboost as xgb
 from scipy.optimize import minimize
 import random
 
@@ -129,31 +129,36 @@ def fit_lgb(X_train, y_train, X_test, y_test, seed=1):
     )
     return model.predict(X_test)
 
-# ET
-def numeric_copy(d):
-    d = d.copy()
-    for c in d.columns:
-        if str(d[c].dtype) == "category":
-            d[c] = d[c].cat.codes
-    return d.fillna(-999.0)
-
-def fit_et(X_train, y_train, X_test, seed=1):
-    model = ExtraTreesRegressor(
-        n_estimators=800,
-        min_samples_leaf=2,
-        max_features=0.7,
-        n_jobs=-1,
+# XGB
+def fit_xgb(X_train, y_train, X_test, y_test, seed=1):
+    model = xgb.XGBRegressor(
+        n_estimators=3000,
+        learning_rate=0.02,
+        max_depth=8,
+        subsample=0.8,
+        colsample_bytree=0.7,
+        reg_lambda=3.0,
+        min_child_weight=5,
+        tree_method="hist",
+        enable_categorical=True,
+        eval_metric="rmse",
+        early_stopping_rounds=300,
         random_state=seed,
+        n_jobs=-1,
     )
-    model.fit(numeric_copy(X_train), y_train)
-    return model.predict(numeric_copy(X_test))
+    model.fit(
+        X_train, y_train,
+        eval_set=[(X_test, y_test)],
+        verbose=False,
+    )
+    return model.predict(X_test)
 
 # p_cb = fit_cb(X_train, y_train, X_test, y_test, cat_cols)
 # p_lgb = fit_lgb(X_train, y_train, X_test, y_test)
-# p_et = fit_et(X_train, y_train, X_test)
+# p_xgb = fit_xgb(X_train, y_train, X_test, y_test)
 # print("CB RMSLE:", rmsle(y_raw.iloc[idx_va], p_cb))
 # print("LGB RMSLE:", rmsle(y_raw.iloc[idx_va], p_lgb))
-# print("ET RMSLE:", rmsle(y_raw.iloc[idx_va], p_et))
+# print("XGB RMSLE:", rmsle(y_raw.iloc[idx_va], p_xgb))
 
 skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=random.randint(1, 4294967295))
 strat = train["hours_bucket"].iloc[idx_tr].reset_index(drop=True)
@@ -165,7 +170,7 @@ for fold, (train, test) in enumerate(skf.split(X_train, strat)):
 
     oof[test, 0] = fit_cb(X_training, y_training, X_testing, y_testing, cat_cols)
     oof[test, 1] = fit_lgb(X_training, y_training, X_testing, y_testing)
-    oof[test, 2] = fit_et(X_training, y_training, X_testing)
+    oof[test, 2] = fit_xgb(X_training, y_training, X_testing, y_testing)
 
 y_oof = y_train.to_numpy()
 
@@ -185,23 +190,23 @@ weights = weights / weights.sum()
 
 print("OOF blend RMSLE:", round(blend_loss(res.x), 4))
 
-for j, name in enumerate(["CB", "LGBM", "ET"]):
+for j, name in enumerate(["CB", "LGBM", "XGB"]):
     score = rmsle(y_raw.iloc[idx_tr].to_numpy(), oof[:, j])
     print(f"{name} OOF RMSLE:", round(score, 4))
 
 p_cb  = fit_cb(X_train, y_train, X_test, y_test, cat_cols, seed=random.randint(1, 4294967295))
 p_lgb = fit_lgb(X_train, y_train, X_test, y_test, seed=random.randint(1, 4294967295))
-p_et  = fit_et(X_train, y_train, X_test, seed=random.randint(1, 4294967295))
+p_xgb = fit_xgb(X_train, y_train, X_test, y_test, seed=random.randint(1, 4294967295))
 
 p_blend = (
     weights[0] * p_cb
     + weights[1] * p_lgb
-    + weights[2] * p_et
+    + weights[2] * p_xgb
 )
 
 y_va = y_raw.iloc[idx_va].to_numpy()
 
 print("holdout CB:  ", rmsle(y_va, p_cb))
 print("holdout LGBM:", rmsle(y_va, p_lgb))
-print("holdout ET:  ", rmsle(y_va, p_et))
+print("holdout XGB:  ", rmsle(y_va, p_xgb))
 print("holdout blend:", rmsle(y_va, p_blend))

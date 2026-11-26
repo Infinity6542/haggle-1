@@ -148,9 +148,14 @@ def main() -> None:
 
     # ---------------------------------------------------------------- XGBoost
     xgb_params = dict(
-        n_estimators=3000, learning_rate=0.02, max_depth=8,
-        subsample=0.8, colsample_bytree=0.7, reg_lambda=3.0,
-        min_child_weight=5, tree_method="hist", enable_categorical=True,
+        n_estimators=4642,
+        learning_rate=0.011654102801583235,
+        subsample=0.6614025970481872,
+        colsample_bytree=0.5009688865419812,
+        reg_lambda=2.9614999108757845,
+        max_depth=10, min_child_weight=20,
+        early_stopping_rounds=227,
+        tree_method="hist", enable_categorical=True,
         eval_metric="rmse", random_state=42, n_jobs=-1,
     )
     xg = xgb.XGBRegressor(**xgb_params, early_stopping_rounds=300)

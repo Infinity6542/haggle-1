@@ -121,9 +121,15 @@ def main() -> None:
 
     # ---------------------------------------------------------------- LightGBM
     lgb_params = dict(
-        n_estimators=4000, learning_rate=0.03, num_leaves=63,
-        min_child_samples=30, subsample=0.8, subsample_freq=1,
-        colsample_bytree=0.7, reg_lambda=3.0, reg_alpha=0.1,
+        n_estimators=7749,
+        learning_rate=0.013424929123824024,
+        num_leaves=86,
+        min_child_samples=50,
+        subsample=0.6855434923912977,
+        subsample_freq=1,
+        colsample_bytree=0.36486475737339213,
+        reg_lambda=7.145003233749852,
+        reg_alpha=0.6794544072072265,
         random_state=42, n_jobs=-1, verbose=-1,
     )
     lgb = LGBMRegressor(**lgb_params)

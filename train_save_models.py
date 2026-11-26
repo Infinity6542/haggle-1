@@ -112,7 +112,6 @@ def main() -> None:
         random_seed=1,
         od_type="Iter",
         od_wait=488,
-        seed=42,
         verbose=False,
         thread_count=-1,
     )

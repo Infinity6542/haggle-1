@@ -3,9 +3,10 @@ import numpy as np
 from sklearn.metrics import root_mean_squared_log_error, mean_squared_error
 from sklearn.model_selection import train_test_split, StratifiedKFold
 # from catboost import CatBoostRegressor
-from lightgbm import LGBMRegressor, early_stopping
+# from lightgbm import LGBMRegressor, early_stopping
 # from sklearn.ensemble import ExtraTreesRegressor
 # from scipy.optimize import minimize
+import xgboost as xgb
 import optuna
 import json
 
@@ -119,32 +120,33 @@ y_train, y_test = y.iloc[idx_tr], y.iloc[idx_va]
 #         )
 #     return float(np.mean(scores))
 
-# LGBM
+# XGB
 def objective(trial):
     params = dict(
         n_estimators=trial.suggest_int("n_estimators", 2000, 8000),
         learning_rate=trial.suggest_float("learning_rate", 0.01, 0.08, log=True),
-        num_leaves=trial.suggest_int("num_leaves", 30, 100),
-        min_child_samples=trial.suggest_int("min_child_samples", 10, 100),
         subsample=trial.suggest_float("subsample", 0.5, 1.0),
-        subsample_freq=trial.suggest_int("subsample_freq", 0, 1),
         colsample_bytree=trial.suggest_float("colsample_bytree", 0.01, 1.0),
         reg_lambda=trial.suggest_float("reg_lambda", 1.0, 10.0),
-        reg_alpha=trial.suggest_float("reg_alpha", 0.0, 1.0),
+        max_depth=trial.suggest_int("max_depth", 4, 12),
+        min_child_weight=trial.suggest_int("min_child_weight", 1, 20),
+        early_stopping_rounds=trial.suggest_int("early_stopping_rounds", 100, 800),
     )
     scores = []
     for train, test in skf.split(X_train, strat):
-        model = LGBMRegressor(
+        model = xgb.XGBRegressor(
+            tree_method="hist",
+            enable_categorical=True,
+            eval_metric="rmse",
             random_state=1,
             n_jobs=-1,
-            verbose=-1,
+            device="gpu",
             **params
         )
         model.fit(
             X_train.iloc[train], y_train.iloc[train],
-            eval_X=X_train.iloc[test], eval_y=y_train.iloc[test],
-            eval_metric="rmse",
-            callbacks=[early_stopping(300, verbose=False)],
+            eval_set=[(X_train.iloc[test], y_train.iloc[test])],
+            verbose=False,
         )
         scores.append(
             mean_squared_error(
@@ -152,25 +154,6 @@ def objective(trial):
             ) ** 0.5
         )
     return float(np.mean(scores))
-#
-# # ET
-# def numeric_copy(d):
-#     d = d.copy()
-#     for c in d.columns:
-#         if str(d[c].dtype) == "category":
-#             d[c] = d[c].cat.codes
-#     return d.fillna(-999.0)
-#
-# def fit_et(X_train, y_train, X_test, seed=1):
-#     model = ExtraTreesRegressor(
-#         n_estimators=800,
-#         min_samples_leaf=2,
-#         max_features=0.7,
-#         n_jobs=-1,
-#         random_state=seed,
-#     )
-#     model.fit(numeric_copy(X_train), y_train)
-#     return model.predict(numeric_copy(X_test))
 
 # p_cb = fit_cb(X_train, y_train, X_test, y_test, cat_cols)
 # p_lgb = fit_lgb(X_train, y_train, X_test, y_test)
@@ -186,51 +169,3 @@ study.optimize(objective, n_trials=1000)
 
 print("best CV RMSLE:", round(study.best_value, 4))
 print(json.dumps(study.best_params, indent=2))
-# oof = np.zeros((len(X_train), 3))
-#
-# for fold, (train, test) in enumerate(skf.split(X_train, strat)):
-#     X_training, X_testing = X_train.iloc[train], X_train.iloc[test]
-#     y_training, y_testing = y_train.iloc[train], y_train.iloc[test]
-#
-#     oof[test, 0] = fit_cb(X_training, y_training, X_testing, y_testing, cat_cols)
-#     oof[test, 1] = fit_lgb(X_training, y_training, X_testing, y_testing)
-#     oof[test, 2] = fit_et(X_training, y_training, X_testing)
-#
-# y_oof = y_train.to_numpy()
-#
-# def blend_loss(w):
-#     w = np.abs(w) + 1e-12
-#     w = w / w.sum()
-#     return np.sqrt(np.mean((oof @ w - y_oof) ** 2))
-#
-# res = minimize(
-#     blend_loss,
-#     np.full(3, 1 / 3),
-#     method="Nelder-Mead",
-# )
-#
-# weights = np.abs(res.x) + 1e-12
-# weights = weights / weights.sum()
-#
-# print("OOF blend RMSLE:", round(blend_loss(res.x), 4))
-#
-# for j, name in enumerate(["CB", "LGBM", "ET"]):
-#     score = rmsle(y_raw.iloc[idx_tr].to_numpy(), oof[:, j])
-#     print(f"{name} OOF RMSLE:", round(score, 4))
-#
-# p_cb  = fit_cb(X_train, y_train, X_test, y_test, cat_cols, seed=1)
-# p_lgb = fit_lgb(X_train, y_train, X_test, y_test, seed=1)
-# p_et  = fit_et(X_train, y_train, X_test, seed=1)
-#
-# p_blend = (
-#     weights[0] * p_cb
-#     + weights[1] * p_lgb
-#     + weights[2] * p_et
-# )
-#
-# y_va = y_raw.iloc[idx_va].to_numpy()
-#
-# print("holdout CB:  ", rmsle(y_va, p_cb))
-# print("holdout LGBM:", rmsle(y_va, p_lgb))
-# print("holdout ET:  ", rmsle(y_va, p_et))
-# print("holdout blend:", rmsle(y_va, p_blend))

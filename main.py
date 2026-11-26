@@ -87,15 +87,15 @@ y_train, y_test = y.iloc[idx_tr], y.iloc[idx_va]
 # CB
 def fit_cb(X_train, y_train, X_test, y_test, cat_features, seed=1):
     model = CatBoostRegressor(
-        iterations=4000,
-        learning_rate=0.03,
+        iterations=5118,
+        learning_rate=0.02026124970265711,
         depth=8,
-        l2_leaf_reg=10,
+        l2_leaf_reg=7.085376700296176,
         loss_function="RMSE",
         eval_metric="RMSE",
         random_seed=seed,
         od_type="Iter",
-        od_wait=300,
+        od_wait=488,
     )
     model.fit(
         X_train, y_train,

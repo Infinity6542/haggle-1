@@ -1,3 +1,4 @@
 .wakatime-project
 catboost_info
 oof_cache
+__pycache__

@@ -88,23 +88,33 @@ def main() -> None:
         )
 
     # ---------------------------------------------------------------- CatBoost
-    cb = CatBoostRegressor(
-        iterations=4000, learning_rate=0.03, depth=8, l2_leaf_reg=10,
-        loss_function="RMSE", eval_metric="RMSE", random_seed=42,
-        od_type="Iter", od_wait=300, verbose=False, thread_count=-1,
-    )
-    cb.fit(
-        X_tr, y_tr,
-        cat_features=meta["cat_cols"],
-        eval_set=(X_va, y_va),
-        use_best_model=True,
-    )
-    best_cb = max(50, int(cb.get_best_iteration()) + 1)
-    print(f"CatBoost best iteration: {best_cb}", flush=True)
-
+    # cb = CatBoostRegressor(
+    #     iterations=4000, learning_rate=0.03, depth=8, l2_leaf_reg=10,
+    #     loss_function="RMSE", eval_metric="RMSE", random_seed=42,
+    #     od_type="Iter", od_wait=300, verbose=False, thread_count=-1,
+    # )
+    # cb.fit(
+    #     X_tr, y_tr,
+    #     cat_features=meta["cat_cols"],
+    #     eval_set=(X_va, y_va),
+    #     use_best_model=True,
+    # )
+    # best_cb = max(50, int(cb.get_best_iteration()) + 1)
+    # print(f"CatBoost best iteration: {best_cb}", flush=True)
+    #
     cb_full = CatBoostRegressor(
-        iterations=best_cb, learning_rate=0.03, depth=8, l2_leaf_reg=10,
-        loss_function="RMSE", random_seed=42, verbose=False, thread_count=-1,
+        iterations=5118,
+        learning_rate=0.02026124970265711,
+        depth=8,
+        l2_leaf_reg=7.085376700296176,
+        loss_function="RMSE",
+        eval_metric="RMSE",
+        random_seed=1,
+        od_type="Iter",
+        od_wait=488,
+        seed=42,
+        verbose=False,
+        thread_count=-1,
     )
     cb_full.fit(X, y, cat_features=meta["cat_cols"], verbose=False)
     cb_full.save_model(str(MODELS / "catboost.cbm"), format="cbm")

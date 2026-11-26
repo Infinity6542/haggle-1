@@ -157,7 +157,7 @@ def main() -> None:
         tree_method="hist", enable_categorical=True,
         eval_metric="rmse", random_state=42, n_jobs=-1,
     )
-    xg = xgb.XGBRegressor(**xgb_params, early_stopping_rounds=300)
+    xg = xgb.XGBRegressor(**xgb_params)
     xg.fit(X_tr, y_tr, eval_set=[(X_va, y_va)], verbose=False)
     best_xgb = max(50, int(xg.best_iteration) + 1)
     print(f"XGBoost best iteration: {best_xgb}", flush=True)

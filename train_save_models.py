@@ -120,15 +120,15 @@ def main() -> None:
 
     # ---------------------------------------------------------------- LightGBM
     lgb_params = dict(
-        n_estimators=7301,
-        learning_rate=0.01186664722552549,
-        num_leaves=82,
-        min_child_samples=55,
-        subsample=0.6628114257048442,
+        n_estimators=7961,
+        learning_rate=0.010666709870156407,
+        num_leaves=77,
+        min_child_samples=32,
+        subsample=0.666595758076703,
         subsample_freq=1,
-        colsample_bytree=0.41349107789773004,
-        reg_lambda=7.056378902842431,
-        reg_alpha=0.6941079648641124,
+        colsample_bytree=0.4036661408709556,
+        reg_lambda=8.344168518213605,
+        reg_alpha=0.5609906606423385,
         random_state=42, n_jobs=-1, verbose=-1,
     )
     lgb = LGBMRegressor(**lgb_params)
@@ -147,16 +147,17 @@ def main() -> None:
 
     # ---------------------------------------------------------------- XGBoost
     xgb_params = dict(
-        n_estimators=3968,
-        learning_rate=0.011169784462531796,
-        subsample=0.5140469262221169,
-        colsample_bytree=0.47221950499935794,
-        reg_lambda=1.594533630464516,
-        max_depth=11, min_child_weight=18,
+        n_estimators=3671,
+        learning_rate=0.011823493613984238,
+        subsample=0.5482355987950082,
+        colsample_bytree=0.3325734434910728,
+        reg_lambda=2.6215441367187666,
+        max_depth=10,
+        min_child_weight=19,
         tree_method="hist", enable_categorical=True,
         eval_metric="rmse", random_state=42, n_jobs=-1,
     )
-    xg = xgb.XGBRegressor(**xgb_params, early_stopping_rounds=181)
+    xg = xgb.XGBRegressor(**xgb_params, early_stopping_rounds=221)
     xg.fit(X_tr, y_tr, eval_set=[(X_va, y_va)], verbose=False)
     best_xgb = max(50, int(xg.best_iteration) + 1)
     print(f"XGBoost best iteration: {best_xgb}", flush=True)

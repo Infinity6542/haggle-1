@@ -108,18 +108,16 @@ def fit_cb(X_train, y_train, X_test, y_test, cat_features, seed=1):
 # LGBM
 def fit_lgb(X_train, y_train, X_test, y_test, seed=1):
     model = LGBMRegressor(
-        n_estimators=4000,
-        learning_rate=0.03,
-        num_leaves=63,
-        min_child_samples=30,
-        subsample=0.8,
+        n_estimators=7961,
+        learning_rate=0.010666709870156407,
+        num_leaves=77,
+        min_child_samples=32,
+        subsample=0.666595758076703,
         subsample_freq=1,
-        colsample_bytree=0.7,
-        reg_lambda=3.0,
-        reg_alpha=0.1,
-        random_state=seed,
-        n_jobs=-1,
-        verbose=-1,
+        colsample_bytree=0.4036661408709556,
+        reg_lambda=8.344168518213605,
+        reg_alpha=0.5609906606423385,
+        random_state=seed, n_jobs=-1, verbose=-1,
     )
     model.fit(
         X_train, y_train,
@@ -132,19 +130,16 @@ def fit_lgb(X_train, y_train, X_test, y_test, seed=1):
 # XGB
 def fit_xgb(X_train, y_train, X_test, y_test, seed=1):
     model = xgb.XGBRegressor(
-        n_estimators=3000,
-        learning_rate=0.02,
-        max_depth=8,
-        subsample=0.8,
-        colsample_bytree=0.7,
-        reg_lambda=3.0,
-        min_child_weight=5,
-        tree_method="hist",
-        enable_categorical=True,
-        eval_metric="rmse",
-        early_stopping_rounds=300,
-        random_state=seed,
-        n_jobs=-1,
+        n_estimators=3671,
+        learning_rate=0.011823493613984238,
+        subsample=0.5482355987950082,
+        colsample_bytree=0.3325734434910728,
+        reg_lambda=2.6215441367187666,
+        max_depth=10,
+        min_child_weight=19,
+        early_stopping_rounds=221,
+        tree_method="hist", enable_categorical=True,
+        eval_metric="rmse", random_state=seed, n_jobs=-1,
     )
     model.fit(
         X_train, y_train,

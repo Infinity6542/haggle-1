@@ -135,7 +135,8 @@ def main() -> None:
     lgb = LGBMRegressor(**lgb_params)
     lgb.fit(
         X_tr, y_tr,
-        eval_set=[(X_va, y_va)],
+        eval_X=X_va,
+        eval_y=y_va,
         eval_metric="rmse",
         callbacks=[early_stopping(300, verbose=False)],
     )

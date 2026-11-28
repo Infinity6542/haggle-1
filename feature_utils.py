@@ -6,7 +6,7 @@ import pandas as pd
 
 TARGET = "hours_spent"
 ID = "project_id"
-DROP = {TARGET, "log_hours", "hours_bucket", ID}
+DROP = {TARGET, "log_hours", "hours_bucket", ID, "load_time_ms"}
 
 FLAGS = [
     "has_ci_config", "has_dockerfile", "has_backend", "has_database",
@@ -29,7 +29,7 @@ LOGS = [
     "readme_num_code_blocks", "page_weight_kb", "num_js_files_loaded",
     "num_internal_pages", "description_word_count", "stars", "forks",
     "num_issues", "num_pull_requests", "num_releases", "max_dir_depth",
-    "num_test_files", "load_time_ms",
+    "num_test_files",
 ]
 
 BOOL_MAP = {
@@ -92,7 +92,8 @@ def edit_features(df: pd.DataFrame) -> pd.DataFrame:
     df["commits_x_flags"] = df["flagsum"] * np.log1p(df["num_commits"])
 
     for col in LOGS:
-        df["log_" + col] = np.log1p(df[col])
+        if col in df.columns:
+            df["log_" + col] = np.log1p(df[col])
 
     return df
 

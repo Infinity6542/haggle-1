@@ -55,7 +55,6 @@
     "num_internal_pages",
     "is_mobile_responsive",
     "has_custom_domain",
-    "load_time_ms",
     "description_word_count",
     "project_category",
     "is_multiplayer",
@@ -126,7 +125,6 @@
     "num_internal_pages",
     "is_mobile_responsive",
     "has_custom_domain",
-    "load_time_ms",
     "description_word_count",
     "project_category",
     "is_multiplayer",
@@ -183,8 +181,7 @@
     "log_num_pull_requests",
     "log_num_releases",
     "log_max_dir_depth",
-    "log_num_test_files",
-    "log_load_time_ms"
+    "log_num_test_files"
   ],
   "cat_cols": [
     "commit_cadence",

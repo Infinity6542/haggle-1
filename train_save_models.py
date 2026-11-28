@@ -36,7 +36,8 @@ MODELS = HERE / "models"
 
 # Fitted on the 3,600-row OOF split: CB 0.384, LGBM 0.488, XGB 0.127.
 # OOF 0.6531.
-WEIGHTS = [0.3843, 0.4883, 0.1273]
+WEIGHTS = [0.29158868, 0.01826339, 0.69014793]
+
 
 
 def build_training():

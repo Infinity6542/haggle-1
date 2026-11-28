@@ -199,6 +199,8 @@ p_blend = (
     + weights[2] * p_xgb
 )
 
+print("Weights:", weights)
+
 y_va = y_raw.iloc[idx_va].to_numpy()
 
 print("holdout CB:  ", rmsle(y_va, p_cb))

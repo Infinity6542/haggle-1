@@ -70,11 +70,12 @@ def edit_features(df):
     df["commits_x_flags"] = df["flagsum"] * np.log1p(df["num_commits"])
 
     for col in logs:
-        df["log_" + col] = np.log1p(df[col])
+        if col in df.columns:
+            df["log_" + col] = np.log1p(df[col])
     return df
 y_raw = train["hours_spent"].astype(float)
 y = np.log1p(y_raw)
-X = edit_features(train.drop(columns=["hours_spent", "log_hours", "hours_bucket", "project_id"]))
+X = edit_features(train.drop(columns=["hours_spent", "log_hours", "hours_bucket", "project_id", "hosting_type", "load_time_ms"]))
 for col in X.columns:
     if not pd.api.types.is_numeric_dtype(X[col]):
         X[col] = X[col].fillna("NA").astype(str).astype("category")

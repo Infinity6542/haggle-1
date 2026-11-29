@@ -35,7 +35,7 @@ TRAIN_CSV = HERE / "train.csv"
 MODELS = HERE / "models"
 
 # Puilled from main.py
-WEIGHTS = [3.40705025e-01, 1.88256239e-06, 6.59293093e-01]
+WEIGHTS = [0.3764, 0.3243, 0.2994]
 
 def build_training():
     train = clean_columns(pd.read_csv(TRAIN_CSV))

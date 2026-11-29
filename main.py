@@ -64,7 +64,7 @@ def edit_features(df):
     df["loc_per_author"] = df["lines_of_code"] / df["num_commit_authors"].replace(0, np.nan)
     df["churn_ratio"] = df["lines_deleted_total"] / df["lines_added_total"].replace(0, np.nan)
 
-    df["flagsum"] = df[flags].sum(axis=1)
+    df["flagsum"] = df[[c for c in flags if c in df.columns]].sum(axis=1)
     df["n_missing"] = n_missing
     df["loc_x_flags"] = df["flagsum"] * np.log1p(df["lines_of_code"])
     df["commits_x_flags"] = df["flagsum"] * np.log1p(df["num_commits"])
@@ -75,7 +75,7 @@ def edit_features(df):
     return df
 y_raw = train["hours_spent"].astype(float)
 y = np.log1p(y_raw)
-X = edit_features(train.drop(columns=["hours_spent", "log_hours", "hours_bucket", "project_id", "hosting_type", "load_time_ms"]))
+X = edit_features(train.drop(columns=["hours_spent", "log_hours", "hours_bucket", "project_id", "load_time_ms"]))
 for col in X.columns:
     if not pd.api.types.is_numeric_dtype(X[col]):
         X[col] = X[col].fillna("NA").astype(str).astype("category")

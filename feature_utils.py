@@ -73,7 +73,7 @@ def map_ordinals(df: pd.DataFrame) -> None:
 
 
 def edit_features(df: pd.DataFrame) -> pd.DataFrame:
-    missing = [c for c in FLAGS + LOGS if c not in df.columns]
+    missing = [c for c in FLAGS + LOGS if c not in df.columns and c not in DROP]
     if missing:
         raise ValueError(f"Missing required feature columns: {missing}")
 
@@ -86,7 +86,7 @@ def edit_features(df: pd.DataFrame) -> pd.DataFrame:
     df["loc_per_author"] = df["lines_of_code"] / df["num_commit_authors"].replace(0, np.nan)
     df["churn_ratio"] = df["lines_deleted_total"] / df["lines_added_total"].replace(0, np.nan)
 
-    df["flagsum"] = df[FLAGS].sum(axis=1)
+    df["flagsum"] = df[[c for c in FLAGS if c in df.columns]].sum(axis=1)
     df["n_missing"] = n_missing
     df["loc_x_flags"] = df["flagsum"] * np.log1p(df["lines_of_code"])
     df["commits_x_flags"] = df["flagsum"] * np.log1p(df["num_commits"])
